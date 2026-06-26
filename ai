@@ -1,0 +1,115 @@
+--[[
+    Blox Fruits Kill Counter (Client-Side Utility)
+    Tính năng: Tự động tạo GUI và đếm số quái đã tiêu diệt xung quanh người chơi.
+    An toàn: Không chứa tính năng hack/cheat, không can thiệp chỉ số game.
+--]]
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+
+-- 1. TẠO GIAO DIỆN (GUI) TRÊN CLIENT
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Abyssal_KillCounter"
+screenGui.ResetOnSpawn = false
+
+-- Thử chèn GUI vào PlayerGui, nếu lỗi thì chèn vào CoreGui (Tránh bị game phát hiện xóa bớt UI)
+local success, err = pcall(function()
+	screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end)
+if not success then
+	screenGui.Parent = game:GetService("CoreGui")
+end
+
+-- Tạo Khung Chứa (Frame)
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 220, 0, 55)
+frame.Position = UDim2.new(0.5, -110, 0.05, 0) -- Giữa phía trên màn hình
+frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+frame.BackgroundTransparency = 0.2
+frame.Active = true
+frame.Draggable = true -- Bạn có thể giữ chuột/tay để kéo GUI đi nơi khác
+frame.Parent = screenGui
+
+-- Bo góc GUI cho đẹp
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 12)
+uiCorner.Parent = frame
+
+-- Viền màu tím thẩm mỹ (Thais Style)
+local uiStroke = Instance.new("UIStroke")
+uiStroke.Color = Color3.fromRGB(138, 43, 226) -- Màu tím neon
+uiStroke.Thickness = 2
+uiStroke.Parent = frame
+
+-- Chữ Hiển Thị Số Quái
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(1, 0, 0.7, 0)
+label.Position = UDim2.new(0, 0, 0, 0)
+label.BackgroundTransparency = 1
+label.Text = "Quái đã diệt: 0"
+label.TextColor3 = Color3.fromRGB(255, 255, 255)
+label.TextSize = 18
+label.Font = Enum.Font.GothamBold
+label.Parent = frame
+
+-- Chữ Credit Nhỏ Phía Dưới
+local creditLabel = Instance.new("TextLabel")
+creditLabel.Size = UDim2.new(1, 0, 0.3, 0)
+creditLabel.Position = UDim2.new(0, 0, 0.65, 0)
+creditLabel.BackgroundTransparency = 1
+creditLabel.Text = "Cre: @thaideptraisyntrax"
+creditLabel.TextColor3 = Color3.fromRGB(138, 43, 226) -- Màu tím
+creditLabel.TextSize = 11
+creditLabel.Font = Enum.Font.GothamItalic
+creditLabel.Parent = frame
+
+
+-- 2. LOGIC QUÉT VÀ ĐẾM QUÁI CHẾT (CLIENT-SIDE)
+local killCount = 0
+local trackedNPCs = {} -- Lưu danh sách quái đang theo dõi để tránh đếm trùng
+
+-- Hàm xử lý khi phát hiện quái chết gần người chơi
+local function monitorNPC(npc)
+	local humanoid = npc:FindFirstChildOfClass("Humanoid")
+	local rootPart = npc:FindFirstChild("HumanoidRootPart")
+	
+	if humanoid and rootPart and not trackedNPCs[npc] then
+		trackedNPCs[npc] = true
+		
+		-- Lắng nghe sự kiện quái hết máu
+		local connection
+		connection = humanoid.Died:Connect(function()
+			-- Kiểm tra xem khoảng cách từ bạn đến quái có gần không (Tránh đếm nhầm quái của người khác ở đảo khác)
+			if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+				local distance = (LocalPlayer.Character.HumanoidRootPart.Position - rootPart.Position).Magnitude
+				if distance <= 150 then -- Khoảng cách trong tầm đánh của bạn
+					killCount = killCount + 1
+					label.Text = "Quái đã diệt: " .. killCount
+					
+					-- Hiệu ứng đổi màu nháy nhẹ khi tăng số
+					label.TextColor3 = Color3.fromRGB(0, 255, 127) -- Màu xanh lá
+					task.wait(0.1)
+					label.TextColor3 = Color3.fromRGB(255, 255, 255)
+				end
+			end
+			if connection then connection:Disconnect() end
+			trackedNPCs[npc] = nil
+		end)
+	end
+end
+
+-- Vòng lặp liên tục quét các Model trong Workspace (Phù hợp với cơ chế spawn quái của Blox Fruits)
+task.spawn(function()
+	while task.wait(0.5) do
+		-- Blox Fruits thường để quái trong Folder "Enemies" hoặc trực tiếp ngoài Workspace
+		local enemiesFolder = Workspace:FindFirstChild("Enemies") or Workspace
+		
+		for _, obj in ipairs(enemiesFolder:GetChildren()) do
+			if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+				monitorNPC(obj)
+			end
+		end
+	end
+end)
+
